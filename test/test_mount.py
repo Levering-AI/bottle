@@ -391,3 +391,22 @@ class TestAppMerging(ServerTestBase):
         self.assertEqual(200, res['code'])
         self.assertEqual(b'bar', res['body'])
         self.assertEqual('yes', res['header'].get('X-Merged-After'))
+
+    def test_merge_does_not_run_unrelated_mount_parent_hooks(self):
+        other_host = bottle.Bottle()
+
+        @other_host.hook('before_request')
+        def other_before():
+            bottle.abort(403, 'other host')
+
+        @other_host.hook('after_request')
+        def other_after():
+            response.headers['X-Other-Host'] = '1'
+
+        other_host.mount('/sub/', self.subapp)
+        self.app.merge(self.subapp)
+
+        res = self.urlopen('/sub/test/bar')
+        self.assertEqual(200, res['code'])
+        self.assertEqual(b'bar', res['body'])
+        self.assertIsNone(res['header'].get('X-Other-Host'))

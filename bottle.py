@@ -959,6 +959,8 @@ class Bottle:
                     while app is not None and app is not self and app not in chain:
                         chain.append(app)
                         app = app.config.get('_mount.app')
+                    if app is not self:
+                        chain = [route.app]
                     for app in reversed(chain):
                         entered_apps.append(app)
                         app.trigger_hook('before_request')
