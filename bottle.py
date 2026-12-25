@@ -968,19 +968,20 @@ class Bottle:
             finally:
                 if isinstance(out, HTTPResponse):
                     out.apply(response)
-                try:
-                    for app in reversed(entered_apps):
-                        try:
-                            app.trigger_hook('after_request')
-                        except HTTPResponse as E:
-                            out = E
-                            out.apply(response)
-                finally:
+                exc = None
+                for app in (*reversed(entered_apps), self):
                     try:
-                        self.trigger_hook('after_request')
+                        app.trigger_hook('after_request')
                     except HTTPResponse as E:
                         out = E
                         out.apply(response)
+                    except (KeyboardInterrupt, SystemExit, MemoryError):
+                        raise
+                    except Exception as E:
+                        if exc is None:
+                            exc = E
+                if exc is not None:
+                    raise exc
         except (KeyboardInterrupt, SystemExit, MemoryError):
             raise
         except Exception as E:

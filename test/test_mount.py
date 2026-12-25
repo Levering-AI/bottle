@@ -243,6 +243,35 @@ class TestAppMounting(ServerTestBase):
             called,
         )
 
+    def test_mount_nested_after_request_runs_on_leaf_exception(self):
+        called = []
+        mid = bottle.Bottle()
+        leaf = bottle.Bottle()
+
+        @self.app.hook('after_request')
+        def root_after():
+            called.append('root_after')
+
+        @mid.hook('after_request')
+        def mid_after():
+            called.append('mid_after')
+
+        @leaf.hook('after_request')
+        def leaf_after():
+            called.append('leaf_after')
+            raise RuntimeError('leaf cleanup failed')
+
+        @leaf.route('/item')
+        def item():
+            return 'ok'
+
+        mid.mount('/b/', leaf)
+        self.app.mount('/a/', mid)
+
+        res = self.urlopen('/a/b/item')
+        self.assertEqual(500, res['code'])
+        self.assertEqual(['leaf_after', 'mid_after', 'root_after'], called)
+
     def test_mount_hook_added_after_mount(self):
         self.app.mount('/sub/', self.subapp)
 
