@@ -944,6 +944,7 @@ class Bottle:
         request.bind(environ)
         response.bind()
         out = None
+        entered_apps = []
 
         try:
             try:
@@ -952,17 +953,37 @@ class Bottle:
                 environ['route.handle'] = route
                 environ['bottle.route'] = route
                 environ['route.url_args'] = args
+                if route.app is not self:
+                    chain = []
+                    app = route.app
+                    while app is not None and app is not self and app not in chain:
+                        chain.append(app)
+                        app = app.config.get('_mount.app')
+                    if app is not self:
+                        chain = [route.app]
+                    for app in reversed(chain):
+                        entered_apps.append(app)
+                        app.trigger_hook('before_request')
                 out = route.call(**args)
             except HTTPResponse as E:
                 out = E
             finally:
                 if isinstance(out, HTTPResponse):
                     out.apply(response)
-                try:
-                    self.trigger_hook('after_request')
-                except HTTPResponse as E:
-                    out = E
-                    out.apply(response)
+                exc = None
+                for app in (*reversed(entered_apps), self):
+                    try:
+                        app.trigger_hook('after_request')
+                    except HTTPResponse as E:
+                        out = E
+                        out.apply(response)
+                    except (KeyboardInterrupt, SystemExit, MemoryError):
+                        raise
+                    except Exception as E:
+                        if exc is None:
+                            exc = E
+                if exc is not None:
+                    raise exc
         except (KeyboardInterrupt, SystemExit, MemoryError):
             raise
         except Exception as E:
